@@ -82,7 +82,7 @@ public class RuleUnitProviderImpl implements RuleUnitProvider {
     public <T extends RuleUnitData> RuleUnit<T> getRuleUnit(T ruleUnitData) {
         String ruleUnitName = getRuleUnitName(ruleUnitData);
         RuleUnit<T> ruleUnit = (RuleUnit<T>) ruleUnitMap.get(ruleUnitName);
-        if (ruleUnit != null) {
+        if (ruleUnit != null && hasCompatibleClassLoader(ruleUnit, ruleUnitData)) {
             return ruleUnit;
         }
         // double-check inside the lock so concurrent cache misses don't re-generate the same unit twice.
@@ -91,7 +91,7 @@ public class RuleUnitProviderImpl implements RuleUnitProvider {
         generationLock.lock();
         try {
             ruleUnit = (RuleUnit<T>) ruleUnitMap.get(ruleUnitName);
-            if (ruleUnit == null) {
+            if (ruleUnit == null || !hasCompatibleClassLoader(ruleUnit, ruleUnitData)) {
                 Map<String, RuleUnit> generated = generateRuleUnit(ruleUnitData);
                 ruleUnitMap.putAll(generated);
                 ruleUnit = (RuleUnit<T>) generated.get(ruleUnitName);
@@ -289,9 +289,18 @@ public class RuleUnitProviderImpl implements RuleUnitProvider {
         }
     }
 
+    private static boolean hasCompatibleClassLoader(RuleUnit<?> ruleUnit, RuleUnitData ruleUnitData) {
+        if (ruleUnit instanceof InternalRuleUnit) {
+            return ((InternalRuleUnit<?>) ruleUnit).getRuleUnitDataClass().getClassLoader()
+                    == ruleUnitData.getClass().getClassLoader();
+        }
+        return true;
+    }
+
     private static <T extends RuleUnitData> boolean hasSameRuleUnitDataClass(RuleUnit ruleUnit, Class<T> ruleUnitDataClass) {
         if (ruleUnit instanceof InternalRuleUnit) {
-            return ((InternalRuleUnit) ruleUnit).getRuleUnitDataClass().equals(ruleUnitDataClass);
+            return ((InternalRuleUnit) ruleUnit).getRuleUnitDataClass().getCanonicalName()
+                    .equals(ruleUnitDataClass.getCanonicalName());
         } else {
             return false;
         }
